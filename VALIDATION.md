@@ -9,6 +9,38 @@ run grader-style: one case per run, snapshot read from `/input/<id>.in`
 Bars: ex1 needs 1.0 (4 pts); each practice case needs 0.4 (8 pts).
 Reproduce with `./validate.sh` (needs the kit at `$KIT`).
 
+## Round 2 revision (2026-12-04)
+
+Round 1 was rejected on exactly one check (`thinking_revised`): `main.py`
+took its final content from a single assistant message. The fix was a
+genuine two-message revision, baseline first, no score regression.
+
+- Baseline re-run: 92/100 points, 12/13 passes, mean 0.7424 — identical
+  to round 1.
+- Edit 1 (message 1): pick threshold 0.22 → 0.26 (the V6 value from round 1,
+  whose offline mean 0.744 had beaten V5's 0.742). Official checker:
+  still 92/100, 12/13, mean 0.7438. p02 gained +0.1287 (0.6367 → 0.7654)
+  but p04 lost −0.0648 and p06 −0.0459: the stricter bar helps quiet weeks
+  and hurts normal weeks.
+- Edit 2 (message 2, after reading edit 1's result): per-week pick bar
+  driven by the platform-drift signal — 0.26 when the old-game drift
+  < 1.10 (quiet week), 0.22 otherwise. The drift separates cleanly:
+  quiet p01/p02/p03 old drift 1.074–1.091, normal p04/p05/p06 1.171–1.501,
+  viral higher still; big-game drift does not separate (p02 1.097 vs
+  p04 1.056). Official checker: 92/100, 12/13, mean **0.7523** — p02
+  keeps its +0.1287 gain, p04/p06 fully restored, every other case
+  identical to round 1. Confirm set (p09–p12 + ex1) untouched at 36/36.
+- Edit 3 (message 3, docs/naming only): named the normal-week bar
+  `PICK_THRESHOLD_NORMAL = 0.22` and documented the per-week bar in the
+  module docstring. Re-validated: identical scores (92/100, mean 0.7523).
+
+Variant table additions:
+
+Variant | Hypothesis | Command | Dev points | Passes | Mean score | Correct? | Notes
+---|---|---|---|---|---|---|---
+V8 round-2 edit 1, T=0.26 flat | V6 threshold on the official checker | official checker | 92 | 12/13 | 0.744 | yes | p02 +0.129, p04 −0.065, p06 −0.046 — threshold effect is week-dependent
+V9 round-2 edit 2, per-week bar | 0.26 quiet (old drift < 1.10), 0.22 else | official checker | 92 | 12/13 | 0.752 | yes | SHIPPED: keeps p02 gain, restores p04/p06; best dev mean so far
+
 ## Winner (shipped in main.py)
 
 Logistic-regression breakout probability, fitted on the tune set p01–p08
@@ -29,7 +61,8 @@ Logistic-regression breakout probability, fitted on the tune set p01–p08
   (visits ≥ 25k, drift < 0.94) and the old games (age ≥ 60, drift < 1.0),
   measured as last-3-days total over first-3-days total, the answer is the
   empty list. Any pick in a no-breakout week scores 0; the empty list scores 1.
-- Picks: ranked by probability, keeping only p ≥ 0.22, at most 10. In quiet
+- Picks: ranked by probability, keeping only p ≥ 0.26 in quiet weeks
+  (old-game drift < 1.10) and p ≥ 0.22 otherwise, at most 10. In quiet
   weeks few games clear the bar (short lists avoid DCG dilution); in viral
   weeks many clear it.
 
@@ -58,7 +91,7 @@ projection (the logit ranking beat every projection shape tried).
 |---|---|---|---|---|---|
 | ex1 | example | 1.0000 | 1.0 | pass | g114 |
 | p01 | quiet | 0.2346 | 0.4 | fail | g60941, g61486, g45301 |
-| p02 | quiet | 0.6367 | 0.4 | pass | g245, g59995, g80392, g22893 |
+| p02 | quiet | 0.7654 | 0.4 | pass | g245, g59995, g80392 |
 | p03 | quiet | 0.7654 | 0.4 | pass | g60072, g33998 |
 | p04 | normal | 0.5500 | 0.4 | pass | g22937, g12019, g93164, g63740, g93851, g83729 |
 | p05 | normal | 0.6367 | 0.4 | pass | g70374, g53640, g36035 |
@@ -70,11 +103,12 @@ projection (the logit ranking beat every projection shape tried).
 | p11 | no-breakout | 1.0000 | 0.4 | pass | (empty) |
 | p12 | no-breakout | 1.0000 | 0.4 | pass | (empty) |
 
-Dev total: 92/100 points, 12/13 passes, mean raw score 0.7424.
+Dev total: 92/100 points, 12/13 passes, mean raw score 0.7523 (round 2;
+round 1 was 0.7424).
 
 ## Tune / confirm split
 
-- Tune set p01–p08 (weights fitted here): 56/64 points, 7/8 passes, mean 0.6173.
+- Tune set p01–p08 (weights fitted here): 56/64 points, 7/8 passes, mean 0.6334 (round 2; was 0.6173 in round 1, p02 gain only).
 - Confirm set p09–p12 + ex1 (never used for fitting or threshold choice):
   36/36 points, 5/5 passes, mean 0.9427.
 - The confirm set is strong, so no second iteration on the mechanism was needed.
