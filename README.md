@@ -27,7 +27,8 @@ snapshots (p01–p08) and confirmed on p09–p12 + ex1:
 - Empty-week gate: when the platform drifts down on both the big games and
   the old games, the answer is the empty list. Any pick in a no-breakout
   week scores 0; the empty list scores 1.
-- Picks: ranked by probability, keeping only p >= 0.22, at most 10.
+- Picks: ranked by probability, keeping only p >= 0.26 in quiet weeks
+  (old-game platform drift < 1.10) and p >= 0.22 otherwise, at most 10.
 
 ## How to run
 
@@ -50,9 +51,10 @@ Runtime is about 0.1 s per case (cap 2 s).
 ## Validation
 
 Dev total: **92/100 points, 12/13 cases pass** with the kit's official
-checker (ex1 bar 1.0, practice cases bar 0.4), mean raw score 0.7424.
+checker (ex1 bar 1.0, practice cases bar 0.4), mean raw score 0.7523
+(round 2; round 1 was 0.7424).
 
-- Tune set p01–p08: 56/64 points, 7/8 pass, mean 0.6173.
+- Tune set p01–p08: 56/64 points, 7/8 pass, mean 0.6334.
 - Confirm set p09–p12 + ex1: 36/36 points, 5/5 pass, mean 0.9427.
 - Weakest case: p01 (quiet, 0.2346) — its second breakout is a flat
   late-riser nothing in the snapshot predicts.
