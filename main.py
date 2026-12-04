@@ -20,9 +20,11 @@ validated on p09-p12 + ex1):
     and the old games' daily totals fall from the first 3 days to the last 3),
     nothing is breaking out, so the answer is the empty list. Any pick in a
     no-breakout week scores 0; the empty list scores 1.
-  - Picks: games ranked by breakout probability, keeping only p >= 0.22,
-    at most 10. In quiet weeks few games clear the bar, which keeps the list
-    short (extra picks dilute the DCG score); in viral weeks many clear it.
+  - Picks: games ranked by breakout probability, at most 10. The pick bar
+    is per-week: 0.26 in quiet weeks (old-game platform drift < 1.10),
+    0.22 otherwise. In quiet weeks few games clear the stricter bar, which
+    keeps the list short (extra picks dilute the DCG score); in viral weeks
+    many clear the looser bar.
 """
 
 import json
@@ -46,7 +48,8 @@ WEIGHTS = (
     -0.6326254023463445,
     0.587630644939221,
 )
-PICK_THRESHOLD = 0.22
+PICK_THRESHOLD = 0.26        # quiet-week bar (old-game drift < 1.10)
+PICK_THRESHOLD_NORMAL = 0.22  # normal/viral-week bar
 MAX_PICKS = 10
 ELIGIBLE_VISITS = 25000
 BREAKOUT_VISITS = 100000
@@ -155,7 +158,12 @@ def rank(snapshot):
             continue
         scored.append((breakout_probability(game), game["id"]))
     scored.sort(reverse=True)
-    return [gid for prob, gid in scored[:MAX_PICKS] if prob >= PICK_THRESHOLD]
+    # Per-week pick bar: in quiet weeks the established games are flat
+    # (old-game drift < 1.10), so a pick needs stronger evidence (0.26 —
+    # the stricter bar gained +0.13 on quiet p02); in normal/viral weeks
+    # the looser 0.22 bar keeps the mid-probability breakouts p04/p06 need.
+    threshold = PICK_THRESHOLD if old_drift < 1.10 else PICK_THRESHOLD_NORMAL
+    return [gid for prob, gid in scored[:MAX_PICKS] if prob >= threshold]
 
 
 def main():
