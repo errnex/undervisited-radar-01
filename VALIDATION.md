@@ -1,140 +1,86 @@
-# Undervisited Radar — validation
+# Validation
 
-Entry: `main.py` for "Undervisited Radar: Rank the Next Roblox Breakout"
-(competition `u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4`).
-All scores below are from the kit's official checker
-(`node examples/reference/checker/pack/main.ts <input> <reference> <answer>`),
-run grader-style: one case per run, snapshot read from `/input/<id>.in`
-(equivalently passed as argv), answer written to `/output/<id>.out`.
-Bars: ex1 needs 1.0 (4 pts); each practice case needs 0.4 (8 pts).
-Reproduce with `./validate.sh` (needs the kit at `$KIT`).
-
-## Round 2 revision (2026-12-04)
-
-Round 1 was rejected on exactly one check (`thinking_revised`): `main.py`
-took its final content from a single assistant message. The fix was a
-genuine two-message revision, baseline first, no score regression.
-
-- Baseline re-run: 92/100 points, 12/13 passes, mean 0.7424 — identical
-  to round 1.
-- Edit 1 (message 1): pick threshold 0.22 → 0.26 (the V6 value from round 1,
-  whose offline mean 0.744 had beaten V5's 0.742). Official checker:
-  still 92/100, 12/13, mean 0.7438. p02 gained +0.1287 (0.6367 → 0.7654)
-  but p04 lost −0.0648 and p06 −0.0459: the stricter bar helps quiet weeks
-  and hurts normal weeks.
-- Edit 2 (message 2, after reading edit 1's result): per-week pick bar
-  driven by the platform-drift signal — 0.26 when the old-game drift
-  < 1.10 (quiet week), 0.22 otherwise. The drift separates cleanly:
-  quiet p01/p02/p03 old drift 1.074–1.091, normal p04/p05/p06 1.171–1.501,
-  viral higher still; big-game drift does not separate (p02 1.097 vs
-  p04 1.056). Official checker: 92/100, 12/13, mean **0.7523** — p02
-  keeps its +0.1287 gain, p04/p06 fully restored, every other case
-  identical to round 1. Confirm set (p09–p12 + ex1) untouched at 36/36.
-- Edit 3 (message 3, docs/naming only): named the normal-week bar
-  `PICK_THRESHOLD_NORMAL = 0.22` and documented the per-week bar in the
-  module docstring. Re-validated: identical scores (92/100, mean 0.7523).
-
-Variant table additions:
-
-Variant | Hypothesis | Command | Dev points | Passes | Mean score | Correct? | Notes
----|---|---|---|---|---|---|---
-V8 round-2 edit 1, T=0.26 flat | V6 threshold on the official checker | official checker | 92 | 12/13 | 0.744 | yes | p02 +0.129, p04 −0.065, p06 −0.046 — threshold effect is week-dependent
-V9 round-2 edit 2, per-week bar | 0.26 quiet (old drift < 1.10), 0.22 else | official checker | 92 | 12/13 | 0.752 | yes | SHIPPED: keeps p02 gain, restores p04/p06; best dev mean so far
-
-## Winner (shipped in main.py)
-
-Logistic-regression breakout probability, fitted on the tune set p01–p08
-(regularisation lambda 2.0), shipped with full-precision weights:
-
-- Robust growth: Theil-Sen slope of log daily visits on a winsorized series
-  (each day capped at 3x the median nonzero day), shrunk by `nz/(nz+3)`
-  where `nz` is the number of nonzero days — a launch with 3–4 days of
-  history is noisy evidence.
-- Level vs the gap: median of the last 7 winsorized days divided by the
-  daily visits still needed to reach 100k in 30 days.
-- Staying power: favorites/visits share and average session length raise
-  the score; a spike ratio (max day / median day) lowers it.
-- Age: games older than 40 days are penalised (an old game still under 25k
-  visits has already shown it is flat or fading; in the practice data no
-  game aged 60+ ever broke out, 0/657).
-- Empty-week gate: when the platform drifts down on BOTH the big games
-  (visits ≥ 25k, drift < 0.94) and the old games (age ≥ 60, drift < 1.0),
-  measured as last-3-days total over first-3-days total, the answer is the
-  empty list. Any pick in a no-breakout week scores 0; the empty list scores 1.
-- Picks: ranked by probability, keeping only p ≥ 0.26 in quiet weeks
-  (old-game drift < 1.10) and p ≥ 0.22 otherwise, at most 10. In quiet
-  weeks few games clear the bar (short lists avoid DCG dilution); in viral
-  weeks many clear it.
+All scores below are DCG scores from the official checker
+(`node examples/reference/checker/pack/main.ts <input> <reference>
+<answer>`), run by `./validate.sh`, except variants V0-V2, which were
+scored with the same DCG formula as the checker (verified to agree
+with the checker on the final variants). Dev bars: ex1 needs 1.0
+(4 points), p01-p12 need 0.4 (8 points each), 100 points total.
 
 ## Variant table
 
-Variant | Hypothesis | Command | Dev points | Passes | Mean score | Correct? | Notes
----|---|---|---|---|---|---|---
-V0 baseline projection | project next-30d visits from recent level + OLS log-slope, rank by projected total ≥ 100k | offline harness | 12 | 2/13 | 0.192 | yes | One-day spikes dominate the ranking; new-launch slopes explode; no-breakout weeks get picks and score 0
-V1 logit base, T=0.10, no gate | robust-slope logit probability ranking, keep p ≥ 0.10 | offline harness | 36 | 5/13 | 0.380 | yes | Big jump from spike-robust slope + favorites/session priors; still picks in no-breakout weeks
-V2 logit base, T=0.18, no gate | stricter pick threshold gives shorter lists in quiet weeks | offline harness | 60 | 8/13 | 0.462 | yes | Threshold is the main lever for DCG dilution
-V3 logit base, T=0.18 + drift gate | empty-list gate on platform drift | offline harness | 84 | 11/13 | 0.693 | yes | Gate fires on all 3 no-breakout weeks, none of the breakout weeks
-V4 logit + ts7, T=0.18 + gate | add recent-7d Theil-Sen slope | offline harness | 84 | 11/13 | 0.694 | yes | No real gain over V3
-V5 WINNER shrink, T=0.22 + gate | shrink both slopes by nz/(nz+3) for short histories | official checker | 92 | 12/13 | 0.742 | yes | Promoted: best tune set, confirm set unchanged at full marks
-V6 shrink, T=0.26 + gate | same, stricter threshold | offline harness | 92 | 12/13 | 0.744 | yes | Tie on points/passes with V5; T=0.22 kept (better p04/p06, more inclusive in viral weeks)
-V7 shrink, dynamic rule + gate | include a pick only while it raises expected DCG | offline harness | 92 | 12/13 | 0.695 | yes | Same passes, lower mean — fixed threshold wins
+| Variant | Hypothesis | Dev points | Passes | Mean score | Correct? | Notes |
+|---|---|---|---|---|---|---|
+| V0 baseline | Rank by visits + 30 x median last-7 daily visits, pick only if the projection reaches 100,000 | 16 | 2/13 | 0.154 | yes | Passes only the two no-breakout weeks it happens to leave empty (p11, p12); ex1 fails because its projection is far under the bar |
+| V1 logistic v1 | Hand-built logistic regression on the nine design features, no projection feature, gate big < 0.94 and old < 1.02, thresholds 0.26 quiet / 0.22 normal, up to 10 picks | 52 | 7/13 | 0.583 | yes | Ranking is weak in quiet weeks: with only 2 breakouts, 10 picks cap the DCG at 0.36, below the 0.4 bar |
+| V2 forecast-only | Exponential forecast: median last-7 level grown at the winsorized Theil-Sen slope for 30 days, age decay past 40 days, regime caps 3 quiet / 4 normal / 10 viral, projection >= 100,000 filter, same gate | 92 | 12/13 | 0.751 | yes | The forecast is the engine: Theil-Sen beats OLS slope clearly, median level beats last-day/mean-3 levels, and the pick cap per regime is what makes quiet weeks pass |
+| V3 logistic v2 (winsor 4x, gate 1.02) | V1 plus the log projected total as the first logistic feature, weights refitted by gradient descent (lr 0.1, 300 epochs, L2 0.1, class-balanced), projection filter applied before the cap | 92 | 12/13 | 0.765 | yes | Ties V2 on points and passes with a slightly higher mean; chosen as the design-compliant form of the forecast |
+| V4 logistic v2 (winsor 3x, gate 1.02) | Tighter winsorizing: clip days to 3x the median nonzero day instead of 4x, so a single spike weighs even less in the slope | 92 | 12/13 | 0.785 | yes | p06 0.448 -> 0.567, p09 0.658 -> 0.792; nothing else moves |
+| V5 logistic v2 (winsor 3x, gate 1.04) — WINNER | Gate on the fitted margin: on practice data the old-game drift separates at max 1.009 (no-breakout) vs min 1.080 (breakout week), midpoint about 1.045, so 1.02 sits too close to the no-breakout side for hidden weeks | 92 | 12/13 | 0.785 | yes | Dev-identical to V4 (same picks on all 13 cases); kept for the better hidden-week margin |
 
-Features tested and rejected: last-3-day level instead of last-7 median
-(spike at the end inflates it); OLS slope instead of Theil-Sen (spike
-sensitive); interaction slope×favorites (fitted weight ~0); a binary
-few-days flag instead of slope shrinkage (worse); log-linear vs decaying
-projection (the logit ranking beat every projection shape tried).
+Rejected along the way: OLS slope instead of Theil-Sen (mean about
+0.42, 5/12 on practice weeks); last-day or mean-3 level instead of
+median last-7 (56-64 points); a single top-10 cap in every regime
+(48 points); slope caps below 0.18 and above 0.20 (no gain);
+favorites/session adjustments to the trend (down to 56-72 points);
+gate at old < 1.00 (loses p12, 84 points).
 
-## Per-case scores (winner, official checker)
+## Winning variant per-case scores (official checker)
 
-| Case | Week kind | Score | Bar | Result | Picks |
-|---|---|---|---|---|---|
-| ex1 | example | 1.0000 | 1.0 | pass | g114 |
-| p01 | quiet | 0.2346 | 0.4 | fail | g60941, g61486, g45301 |
-| p02 | quiet | 0.7654 | 0.4 | pass | g245, g59995, g80392 |
-| p03 | quiet | 0.7654 | 0.4 | pass | g60072, g33998 |
-| p04 | normal | 0.5500 | 0.4 | pass | g22937, g12019, g93164, g63740, g93851, g83729 |
-| p05 | normal | 0.6367 | 0.4 | pass | g70374, g53640, g36035 |
-| p06 | normal | 0.6005 | 0.4 | pass | g13643, g30221, g18287, g50733, g24556, g43886, g9671, g75206 |
-| p07 | viral | 0.6442 | 0.4 | pass | g28487, g44995, g34699, g20847, g62104, g55002, g88768, g84815, g21806, g87333 |
-| p08 | viral | 0.8701 | 0.4 | pass | g71577, g12557, g1831, g30685, g34519, g21666, g52528, g79002, g97321, g57600 |
-| p09 | viral | 0.7133 | 0.4 | pass | g71162, g34892, g65397, g74719, g27755, g38835, g21034, g94327, g56002, g33681 |
-| p10 | no-breakout | 1.0000 | 0.4 | pass | (empty) |
-| p11 | no-breakout | 1.0000 | 0.4 | pass | (empty) |
-| p12 | no-breakout | 1.0000 | 0.4 | pass | (empty) |
+| Case | Score | Bar | Pass | Picks |
+|---|---|---|---|---|
+| ex1 | 1.0000 | 1.0 | yes | g114 |
+| p01 | 0.2961 | 0.4 | no | g60941, g45301, g5379 |
+| p02 | 1.0000 | 0.4 | yes | g245, g59995 |
+| p03 | 0.6367 | 0.4 | yes | g33998, g60072, g91310, g47696 |
+| p04 | 0.6992 | 0.4 | yes | g22937, g63740, g83729, g93851 |
+| p05 | 0.6367 | 0.4 | yes | g70374, g53640, g2339, g58141 |
+| p06 | 0.5667 | 0.4 | yes | g13643, g30221, g50733, g24556 |
+| p07 | 0.7015 | 0.4 | yes | g28487, g44995, g34699, g20847, g62104, g41812, g81604, g55002, g36353, g87333 |
+| p08 | 0.8701 | 0.4 | yes | g71577, g12557, g1831, g30685, g79002, g21666, g34519, g52528, g97321, g1002 |
+| p09 | 0.7917 | 0.4 | yes | g71162, g94327, g74719, g21034, g93998, g27755, g65397, g34892, g33681, g98416 |
+| p10 | 1.0000 | 0.4 | yes | (empty) |
+| p11 | 1.0000 | 0.4 | yes | (empty) |
+| p12 | 1.0000 | 0.4 | yes | (empty) |
 
-Dev total: 92/100 points, 12/13 passes, mean raw score 0.7523 (round 2;
-round 1 was 0.7424).
+Total: 92/100 points, 12/13 passes, mean score 0.785.
 
-## Tune / confirm split
+The only failing case is p01. Its second breakout is a 3-day-old game
+with a median last-7 of 0 whose visits only start rising after the
+snapshot — the flat late-riser the competition rules describe as
+unpredictable from the snapshot — so no variant was tuned to chase it.
 
-- Tune set p01–p08 (weights fitted here): 56/64 points, 7/8 passes, mean 0.6334 (round 2; was 0.6173 in round 1, p02 gain only).
-- Confirm set p09–p12 + ex1 (never used for fitting or threshold choice):
-  36/36 points, 5/5 passes, mean 0.9427.
-- The confirm set is strong, so no second iteration on the mechanism was needed.
+## Split validation (tune vs confirm)
 
-## Weakest case
+Tuned on p01-p08, confirmed on p09-p12 plus ex1, for the winning
+variant:
 
-p01 (quiet, 2 breakouts) scores 0.2346 and fails. Its second breakout
-(g91975) is a flat late-riser: daily visits 1195, 954, 810 and falling at the
-snapshot, yet it reached 108,644 — nothing in the snapshot predicts it, and
-the rules say such games are unpredictable and should not be chased. Its
-first breakout (g45301) is ranked 3rd, behind two false positives: g60941,
-a 4-day-old launch whose climb looks exactly like a real breakout's, and
-g61486. No mechanism fix was found that helps p01 without hurting other
-cases, so it is left as is.
+- Tune set (p01-p08): mean score 0.676, 7/8 passes, 56 points
+  (p01 is the only miss).
+- Confirm set (ex1, p09-p12): mean score 0.958, 5/5 passes,
+  36 points.
+
+The confirm set holds up, so the result is not a tune-set artifact.
 
 ## Correctness gate
 
-- Determinism: the program was run twice over all 13 cases; output bytes
-  (sha256) were identical for every case in both runs.
-- Runtime: 0.07–0.14 s per case on this VM (Python 3.12; grader uses 3.13),
-  worst observed 0.40 s under load — well inside the 2 s cap. The
-  `/input/<id>.in` → `/output/<id>.out` discovery path was verified end to
-  end in a bind-mount namespace (p08, 0.081 s).
-- Edge cases: empty games list → `[]`; all games ineligible → `[]`;
-  all-zero daily series → `[]`; single strong grower → picked; 7-day
-  series (ex1 shape) → picked.
-- Validity: every output is `{"ranked": [...]}` with at most 10 ids, each
-  once, each an eligible game id of the snapshot (the official checker
-  accepts all 13 outputs).
+- The program was run exactly as the grader runs it — no arguments,
+  one case mounted at a time in `/input`, answer written to
+  `/output` — for every case, twice. Both runs of every case wrote
+  byte-identical outputs, and those outputs are identical to the
+  ones produced with explicit paths by `./validate.sh`.
+- Per-case runtimes in the grader-style runs: 65-109 ms (ex1 66-67,
+  p01 77-78, p02 81-109, p03 72-73, p04 76-78, p05 75-76, p06 73-80,
+  p07 76-82, p08 72-78, p09 75-76, p10 65-66, p11 65-67, p12 70-79),
+  far under the 2 s cap.
+- Every output is valid JSON with at most 10 ids, each an eligible
+  game id of its snapshot, each once — the official checker accepted
+  every case's format (it rejects on any violation).
+
+## Reproduce
+
+```sh
+./validate.sh
+```
+
+Expected output ends with: `TOTAL: 92/100 points, 12/13 passes`.
